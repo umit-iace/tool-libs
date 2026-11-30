@@ -49,8 +49,13 @@ struct ODrive {
      * for its answer, so this has to hold a few cycles of all periodic commands */
     Queue<REQ> q{32};
     bool _alive{false};
+    /** [ms] an answer takes ~1 ms at 460800 baud */
+    static constexpr uint32_t TIMEOUT = 50;
+    uint32_t sentAt{0}; ///< [ms] when the request at the front of q was sent
+    uint32_t vbusAt{0u - 500}; ///< [ms] of the last voltage request, the first poll asks at once
     bool alive() {
-        if (_alive && q.full()) { // stopped responding. assume dead
+        // the front request was sent and is not answered in time. assume dead
+        if (_alive && !q.empty() && !q.front().out.buf && k.time - sentAt > TIMEOUT) {
             _alive = false;
             // flush pending queue
             while (!q.empty()) q.pop();
@@ -181,7 +186,9 @@ struct ODrive {
                 if (23. < volt && volt < 25.) {
                     _alive = true;
                 }
-            } else if (k.time % 500 == 0) {
+            } else if (k.time - vbusAt >= 500) {
+                // elapsed, not k.time % 500: a late poll would miss that very ms
+                vbusAt = k.time;
                 const char rq[] = "r vbus_voltage\n";
                 out.trypush({(const uint8_t*)rq, sizeof rq - 1}); // without '\0'
             }
@@ -199,6 +206,7 @@ struct ODrive {
             // marks the command as sent, no matter what the Sink does with it
             Buffer<uint8_t> cmd = std::move(q.front().out);
             out.push(std::move(cmd));
+            sentAt = k.time;
             if (!answered(q.front().cmd)) { // only wait for answered commands
                 q.pop();
             }

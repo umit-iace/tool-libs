@@ -93,6 +93,27 @@ TEST_CASE("tool-libs: ODrive") {
         od.poll();
         CHECK(out.last == "f 1\n");
     }
+    SUBCASE("unanswered request: dead after the timeout, asks for the voltage again") {
+        m.measure();
+        for (uint32_t i = 0; i < ODrive::TIMEOUT; ++i) k.tick(1);
+        CHECK(od.alive());
+        k.tick(1);
+        CHECK_FALSE(od.alive());
+        CHECK(od.q.empty());
+        // the request goes out after 500 ms, whatever the phase of the clock
+        for (int i = 0; i < 500; ++i) k.tick(1);
+        out.last.clear();
+        od.poll();
+        CHECK(out.last == "r vbus_voltage\n");
+        in.push(response("24"));
+        od.poll();
+        CHECK(od.alive());
+    }
+    SUBCASE("a full queue alone is no failure") {
+        out.isfull = true;
+        for (int i = 0; i < 40; ++i) m.setSpeed(i);
+        CHECK(od.alive());
+    }
     SUBCASE("unsolicited response") {
         in.push(response("1 2"));
         od.poll();

@@ -81,11 +81,16 @@ void DebugMon_Handler(void) { }
   */
 void PendSV_Handler(void) { }
 
+/** called from the SysTick after every tick, e.g. to pend a low priority
+ * interrupt that runs the kernel while the main loop computes something long */
+__attribute__((weak)) void Kernel_ticked(void) { }
+
 /**
   * @brief This function handles System tick timer.
   */
 void SysTick_Handler(void) {
     k.tick(uwTickFreq);
     uwTick += uwTickFreq;
+    Kernel_ticked();
 }
 }
