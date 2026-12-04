@@ -118,6 +118,10 @@ struct FrameRegistry {
         delete list[id];
         list[id] = nullptr;
     }
+    /** whether a handler is registered for given id */
+    bool hasHandler(uint8_t id) const {
+        return id < IDS && list[id] != nullptr;
+    }
 
     /** register a class method that sees every Frame before it is dispatched,
      * e.g. to check which frames arrived, replaces an earlier one

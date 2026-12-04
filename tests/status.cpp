@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include <string>
 #include <core/experiment.h>
 // time is advanced manually in this test
 void Kernel::idle() { }
@@ -42,6 +43,11 @@ static Frame param(uint8_t id, std::initializer_list<uint8_t> payload) {
     return f;
 }
 
+/** handlers for the parameter ids used here, frames without one are not counted */
+static void params(FrameRegistry &reg) {
+    for (uint8_t id: {10, 20, 21}) reg.setHandler(id, [](Frame &) {});
+}
+
 /** last frame in the queue, the older ones are dropped */
 static Frame last(Queue<Frame> &q) {
     Frame f;
@@ -79,6 +85,7 @@ TEST_CASE("tool-libs: experiment: status carries the CRC of the frames before th
     Experiment e{&reg};
     Queue<Frame> out{50};
     e.enableStatus(out, 100);
+    params(reg);
 
     // stop of an earlier run resets the count, heartbeats don't
     reg.handle(param(10, {9, 9}));
@@ -109,6 +116,7 @@ TEST_CASE("tool-libs: experiment: sync command during the run") {
     Experiment e{&reg};
     Queue<Frame> out{50};
     e.enableStatus(out, 100);
+    params(reg);
     e.setHeartbeatTimeout(100, out);
 
     reg.handle(param(20, {5}));
@@ -143,6 +151,7 @@ TEST_CASE("tool-libs: experiment: sync before the start") {
     Experiment e{&reg};
     Queue<Frame> out{50};
     e.enableStatus(out, 100);
+    params(reg);
     step(1);
     last(out);
 
@@ -180,4 +189,27 @@ TEST_CASE("tool-libs: experiment: sync before the start") {
     CHECK(s.crc == 0);
     CHECK(s.syncSeq == 4); // sync result kept
     CHECK(e.state == e.RUN);
+}
+
+TEST_CASE("tool-libs: experiment: frames without a handler are not counted") {
+    FrameRegistry reg;
+    Experiment e{&reg};
+    Queue<Frame> out{50}, logs{10};
+    e.enableStatus(out, 100);
+    e.enableLog(logs, Logger::bit(Logger::WARN));
+    params(reg);
+
+    reg.handle(param(20, {1, 2, 3}));
+    reg.handle(param(60, {7})); // no handler on the rig
+    reg.handle(param(21, {}));
+    reg.handle(std::move(Frame{1}.pack<uint8_t>(0b110).pack<uint8_t>(5)));
+    auto s = unpack(last(out));
+    CHECK(s.syncCount == 2);
+    CHECK(s.syncCrc == 0x2af3ac7bu); // zlib.crc32(bytes([20, 3, 1, 2, 3, 21, 0]))
+
+    REQUIRE(logs.size() == 1);
+    auto f = logs.pop();
+    CHECK(f.b[0] == Logger::WARN);
+    CHECK(std::string((char*)f.b.buf + 1, f.b.len - 1).find("no handler for frame id 60, dropped")
+            != std::string::npos);
 }

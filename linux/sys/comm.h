@@ -207,7 +207,7 @@ struct UDP:
  * byte stream with one client at a time, the next one is accepted after the
  * current one disconnected. The stream carries no framing of its own, data
  * may arrive split or merged differently than it was sent. Wrap it in
- * \ref FixedFrame to talk to pyWisp's TcpConnection.
+ * \ref FixedFrame to talk to pyWisp's FixedFrameTcpConnection.
  * ```
  * TCP tcp{"0.0.0.0", 45670};
  * FixedFrame<> ff{.in = tcp, .out = tcp};

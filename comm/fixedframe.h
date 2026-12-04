@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <utils/queue.h>
 
-/** connection wrapper for Frames of fixed size, as pyWisp's TcpConnection sends them
+/** connection wrapper for Frames of fixed size, as pyWisp's FixedFrameTcpConnection sends them (pyWisp's TcpConnection uses Min)
  *
  * each Frame is 1 byte id followed by exactly `LEN` bytes payload. Shorter payloads
  * are padded with zeros, longer ones are dropped. There is no checksum and no

@@ -193,7 +193,9 @@ public:
      *
      * pyWisp shows from it whether the rig responds and checks the start: the
      * frame carries a CRC32 over all frames received before the last start
-     * command (id, length and payload of each, control frames excluded),
+     * command (id, length and payload of each, control frames excluded). Only
+     * frames with a registered handler are counted, others are logged as
+     * warning and dropped, so pyWisp does not take them as confirmed.
      * pyWisp compares it with what it sent. Parameters changed during the run
      * are followed by a sync command (control frame bits 0b110 and a sync id),
      * the rig answers it at once with the CRC32 of the frames since the last
@@ -249,6 +251,11 @@ private:
     } started{}, synced{};
     void observe(Frame &f) {
         if (f.id == 1) return;
+        // not counted, so pyWisp does not take it as confirmed
+        if (frames && !frames->hasHandler(f.id)) {
+            log.warn("no handler for frame id %d, dropped\n", f.id);
+            return;
+        }
         received.crc.step(f.id);
         received.crc.step(f.b.len);
         for (size_t i = 0; i < f.b.len; ++i) received.crc.step(f.b.buf[i]);

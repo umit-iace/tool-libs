@@ -62,7 +62,8 @@ character streams.
  - Min - main implementation of packing & unpacking data for transfer to / from
  pyWisp
  - FixedFrame - fixed size records (1 byte id + 80 bytes payload) as pyWisp's
- TcpConnection sends them, for reliable byte streams such as TCP
+ FixedFrameTcpConnection sends them, for reliable byte streams such as TCP
+ (pyWisp's TcpConnection uses Min)
  - FrameRegistry - the place where consumers of Frames can sign up for their
  respective IDs
  - SeriesUnpacker - unpack a series of data sent from pyWisp
