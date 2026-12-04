@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 cmake_policy(VERSION 3.25)
 
 project(tool-libs
+	VERSION 0.1.0
 	HOMEPAGE_URL https://github.com/umit-iace/tool-libs
 	LANGUAGES C CXX ASM
 )

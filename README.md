@@ -43,7 +43,7 @@ most 127 B raw text (no prefix, no color). `hdr` bits 0..6 hold the level
 
 ## Minimal example
 A minimal example for this framework can be found
-in [tool-pywisp](https://github.com/umit-iace/tool-pywisp).
+in [tool-pywisp/examples/generic](https://github.com/umit-iace/tool-pywisp/tree/master/examples/generic).
 
 # Utils
 Some other utilities are provided by this collection:
@@ -132,6 +132,15 @@ For no-fuss usage include the following lines in your `CMakeLists.txt`:
 ```
 
 Make sure to set `TOOLLIBVERSION` and `YOURTARGETNAME`
+
+On STM32 with [stm32-cmake](https://github.com/ObKo/stm32-cmake) one call links
+`tool-libs-stm`, the peripheral targets and the CMSIS/HAL modules they need
+(parts: `uart spi i2c can adc pwm encoder timer gpio`):
+``` cmake
+    find_package(CMSIS COMPONENTS STM32F7 REQUIRED)
+    find_package(HAL COMPONENTS STM32F7 REQUIRED)
+    tool_libs_stm_link(YOURTARGETNAME STM32F767ZI uart spi adc)
+```
 
 # Documentation
 Documentation is provided inline with the implementation, but can also be built
