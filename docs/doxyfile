@@ -13,12 +13,18 @@ SORT_MEMBER_DOCS       = NO
 SORT_MEMBERS_CTORS_1ST = YES
 QUIET                  = YES
 RECURSIVE              = YES
-EXCLUDE_PATTERNS       = */tests/* */_deps/*
+EXCLUDE_PATTERNS       = */tests/* */_deps/* */doxygen-awesome-css/*
 USE_MDFILE_AS_MAINPAGE = README.md
-HTML_EXTRA_STYLESHEET  = docs/style.css
-DISABLE_INDEX          = YES
+HTML_HEADER            = docs/header.html
+HTML_EXTRA_STYLESHEET  = docs/doxygen-awesome-css/doxygen-awesome.css \
+                         docs/doxygen-awesome-css/doxygen-awesome-sidebar-only.css \
+                         docs/doxygen-awesome-css/doxygen-awesome-sidebar-only-darkmode-toggle.css
+HTML_EXTRA_FILES       = docs/doxygen-awesome-css/doxygen-awesome-darkmode-toggle.js
+# required by doxygen-awesome-css, which brings its own dark mode
+HTML_COLORSTYLE        = LIGHT
+DISABLE_INDEX          = NO
 GENERATE_TREEVIEW      = YES
-FULL_SIDEBAR           = YES
+FULL_SIDEBAR           = NO
 GENERATE_LATEX         = NO
 HAVE_DOT               = YES
 CLASS_GRAPH            = TEXT

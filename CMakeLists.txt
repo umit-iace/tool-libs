@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 cmake_policy(VERSION 3.25)
 
 project(tool-libs
+	VERSION 0.1.0
 	HOMEPAGE_URL https://github.com/umit-iace/tool-libs
 	LANGUAGES C CXX ASM
 )
@@ -10,6 +11,10 @@ option(TEST "generate test targets" FALSE)
 
 add_library(tool-libs INTERFACE)
 target_include_directories(tool-libs INTERFACE .)
+# designated initializers, std::clamp/atomic etc.
+target_compile_features(tool-libs INTERFACE cxx_std_20)
+
+include(cmake/telemetry.cmake)
 
 if(STM32_TOOLCHAIN_PATH)
     add_subdirectory(stm)
