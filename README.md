@@ -43,9 +43,7 @@ most 127 B raw text (no prefix, no color). `hdr` bits 0..6 hold the level
 
 ## Minimal example
 A minimal example for this framework can be found
-[on GitHub](https://github.com/umit-iace/labor-rig-templates.git).
-It simulates a leaky bucket system including a controller and an observer, and
-can run both on a connected microcontroller, or on a linux box.
+in [tool-pywisp](https://github.com/umit-iace/tool-pywisp).
 
 # Utils
 Some other utilities are provided by this collection:
