@@ -45,7 +45,8 @@ extern class Experiment {
         }
         void start(uint32_t) { info("started\n"); }
         void stop(uint32_t) { info("stopped\n"); }
-        void timeout(uint32_t) { warn("timed out!\n"); }
+        // an error: the rig stops the experiment, warnings are for what lets it go on
+        void timeout(uint32_t) { error("timed out!\n"); }
     };
 public:
     /// States during which recurring tasks can be called using \ref during
@@ -125,6 +126,30 @@ public:
                 }};
         if (notifier) timeout.remove(notifier, k);
         notifier = timeout.call(new TMP{notify});
+        notifyOut = &notify;
+    }
+    /** stop the running experiment because of an error, e.g. NaN in the
+     * controller or the trajectory, a motor fault
+     *
+     * logs the message as error and tells pyWisp the code with a control
+     * frame (alive 0, code), which shows "the rig stopped the experiment
+     * (error code <code>)" and ends the measurement. The STOP event follows as
+     * for a stop by pyWisp. pyWisp is told through the Sink of
+     * \ref setHeartbeatTimeout, else of \ref enableStatus. While IDLE only the
+     * message is logged.
+     *
+     * @param code error code of the project, 1..255 (0 is the missed heartbeat)
+     */
+    void fail(uint8_t code, const char *fmt, ...) {
+        assert(code != 0);
+        va_list args;
+        va_start(args, fmt);
+        log.mklog(Logger::ERROR, fmt, args);
+        va_end(args);
+        if (!alive) return;
+        alive = false;
+        Sink<Frame> *out = notifyOut ? notifyOut : statusOut;
+        if (out) out->trypush(std::move(Frame{1}.pack<uint8_t>(0).pack<uint8_t>(code)));
     }
     /// id of the status frame sent to pyWisp, see \ref enableStatus
     /// (ids 1..5 are reserved for the system: 1 control, 2 status, 3 log, 4..5 future use, not for modules)
@@ -194,8 +219,10 @@ public:
      * pyWisp shows from it whether the rig responds and checks the start: the
      * frame carries a CRC32 over all frames received before the last start
      * command (id, length and payload of each, control frames excluded). Only
-     * frames with a registered handler are counted, others are logged as
-     * warning and dropped, so pyWisp does not take them as confirmed.
+     * frames that a registered handler accepted are counted: frames without a
+     * handler and frames whose handler returned false (e.g. an invalid value)
+     * are logged as warning and not counted, so pyWisp does not take them as
+     * confirmed.
      * pyWisp compares it with what it sent. Parameters changed during the run
      * are followed by a sync command (control frame bits 0b110 and a sync id),
      * the rig answers it at once with the CRC32 of the frames since the last
@@ -234,7 +261,7 @@ private:
     bool alive{};
     Schedule::Schedulable *notifier{}, *ticker{}, *statusTicker{};
     FrameRegistry *frames{};
-    Sink<Frame> *statusOut{};
+    Sink<Frame> *statusOut{}, *notifyOut{};
     LogFrames logFrames{};
     bool statusOnInit{};
     /// frames received since the last start or stop command
@@ -249,11 +276,15 @@ private:
         uint16_t count{};
         uint32_t crc{};
     } started{}, synced{};
-    void observe(Frame &f) {
+    void observe(Frame &f, FrameRegistry::Result r) {
         if (f.id == 1) return;
         // not counted, so pyWisp does not take it as confirmed
-        if (frames && !frames->hasHandler(f.id)) {
+        if (r == FrameRegistry::UNHANDLED) {
             log.warn("no handler for frame id %d, dropped\n", f.id);
+            return;
+        }
+        if (r == FrameRegistry::REJECTED) {
+            log.warn("frame id %d rejected by its handler\n", f.id);
             return;
         }
         received.crc.step(f.id);

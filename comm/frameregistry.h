@@ -69,29 +69,47 @@ private:
 
 /** Registry for dispatching frames to their registered destinations */
 struct FrameRegistry {
+    /** result of a handler call: a handler returning void accepts every Frame */
+    template<typename F>
+    static bool accepted(F &&call) {
+        if constexpr (std::is_void_v<decltype(call())>) {
+            call();
+            return true;
+        } else {
+            return call();
+        }
+    }
     /** Virtual Base for a callable Frame handler */
     struct FrameHandler {
         virtual ~FrameHandler(){}
-        virtual void handle(Frame &f)=0;
+        /// false if the handler rejected the Frame, e.g. an invalid value
+        virtual bool handle(Frame &f)=0;
     };
-    /** pure function FrameHandler */
+    /** what became of a Frame, given to the observer */
+    enum Result : uint8_t {
+        UNHANDLED, ///< no handler registered for its id
+        REJECTED,  ///< its handler returned false
+        ACCEPTED,  ///< its handler returned true or nothing
+    };
+    /** pure function FrameHandler, returning bool (false: rejected) or void (accepted) */
+    template<typename R>
     struct FuncHandler: public FrameHandler {
-        using Func = void (*)(Frame &f);
+        using Func = R (*)(Frame &f);
         Func func{};
         FuncHandler(Func f) : func(f) { }
-        void handle(Frame &f) override {
-            return func(f);
+        bool handle(Frame &f) override {
+            return accepted([&] { return func(f); });
         }
     };
-    /** class method FrameHandler */
-    template<typename T>
+    /** class method FrameHandler, returning bool (false: rejected) or void (accepted) */
+    template<typename T, typename R>
     struct MethodHandler: public FrameHandler {
-        using Method = void (T::*)(Frame &f);
+        using Method = R (T::*)(Frame &f);
         T* base;
         Method method;
         MethodHandler(T* b, Method m) : base(b), method(m) { }
-        void handle(Frame &f) override {
-            return (base->*method)(f);
+        bool handle(Frame &f) override {
+            return accepted([&] { return (base->*method)(f); });
         }
     };
 
@@ -99,15 +117,22 @@ struct FrameRegistry {
     static constexpr uint8_t IDS = 64;
     /** list of registered handlers */
     FrameHandler *list[IDS]{};
-    /** register pure function FrameHandler for given id [0..63] */
-    void setHandler(uint8_t id, FuncHandler::Func f) {
-        set(id, new FuncHandler(f));
+    /** register pure function FrameHandler for given id [0..63]
+     *
+     * a handler returning bool reports with false that it rejected the
+     * Frame, e.g. an invalid value, it is then not confirmed to pyWisp
+     */
+    void setHandler(uint8_t id, bool (*f)(Frame &f)) {
+        set(id, new FuncHandler<bool>(f));
     }
-    /** register class method FrameHandler for given id [0..63] */
-    template<typename T>
-    void setHandler(uint8_t id, T& base,
-            typename MethodHandler<T>::Method method) {
-        set(id, new MethodHandler(&base, method));
+    /** register pure function FrameHandler for given id [0..63], accepts every Frame */
+    void setHandler(uint8_t id, void (*f)(Frame &f)) {
+        set(id, new FuncHandler<void>(f));
+    }
+    /** register class method FrameHandler for given id [0..63], see above */
+    template<typename T, typename B, typename R>
+    void setHandler(uint8_t id, T& base, R (B::*method)(Frame &f)) {
+        set(id, new MethodHandler<T, R>(&base, method));
     }
     /** unregister the handler of given id, e.g. before its object dies
      *
@@ -123,15 +148,16 @@ struct FrameRegistry {
         return id < IDS && list[id] != nullptr;
     }
 
-    /** register a class method that sees every Frame before it is dispatched,
-     * e.g. to check which frames arrived, replaces an earlier one
+    /** register a class method that sees every Frame after it is dispatched,
+     * with what became of it, e.g. to check which frames arrived, replaces an
+     * earlier one
      *
-     * the observer must not unpack the Frame, its handler still has to
+     * the handler has already unpacked the Frame, its payload is still in `f.b`
      */
     template<typename T>
-    void setObserver(T& base, typename MethodHandler<T>::Method method) {
+    void setObserver(T& base, void (T::*method)(Frame &f, Result r)) {
         delete observer;
-        observer = new MethodHandler(&base, method);
+        observer = new ObserverHandler<T>(&base, method);
     }
     /** unregister the observer, e.g. before its object dies */
     void removeObserver() {
@@ -146,9 +172,9 @@ struct FrameRegistry {
      */
     void handle(Frame &&f) {
         if (f.id >= IDS) return;
-        if (observer) observer->handle(f);
         FrameHandler *c = list[f.id];
-        if (c) c->handle(f);
+        const Result r = !c ? UNHANDLED : c->handle(f) ? ACCEPTED : REJECTED;
+        if (observer) observer->observe(f, r);
     }
     FrameRegistry() = default;
     // owns the handlers
@@ -161,7 +187,21 @@ struct FrameRegistry {
         delete observer;
     }
 private:
-    FrameHandler *observer{};
+    struct Observer {
+        virtual ~Observer(){}
+        virtual void observe(Frame &f, Result r)=0;
+    };
+    template<typename T>
+    struct ObserverHandler: public Observer {
+        using Method = void (T::*)(Frame &f, Result r);
+        T* base;
+        Method method;
+        ObserverHandler(T* b, Method m) : base(b), method(m) { }
+        void observe(Frame &f, Result r) override {
+            (base->*method)(f, r);
+        }
+    };
+    Observer *observer{};
     void set(uint8_t id, FrameHandler *h) {
         assert(id < IDS && list[id] == nullptr);
         if (id >= IDS) {

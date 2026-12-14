@@ -72,3 +72,42 @@ TEST_CASE("tool-libs: frame registry: remove handler") {
     CHECK(calls == 1);
     static_assert(!std::is_copy_constructible_v<FrameRegistry>);
 }
+
+struct Checker {
+    bool ok = true;
+    bool check(Frame &) { return ok; }
+};
+struct DerivedChecker: Checker {};
+struct Recorder {
+    FrameRegistry::Result result{};
+    int calls{};
+    void observe(Frame &f, FrameRegistry::Result r) {
+        result = r;
+        ++calls;
+        CHECK(f.b.len == 1); // payload still there after the handler
+    }
+};
+TEST_CASE("tool-libs: frame registry: observer sees what became of a frame") {
+    FrameRegistry reg;
+    Recorder rec;
+    reg.setObserver(rec, &Recorder::observe);
+    DerivedChecker checker;
+    reg.setHandler(2, checker, &Checker::check); // method of a base class
+    reg.setHandler(3, [](Frame &f) { return f.unpack<uint8_t>() < 10; });
+    reg.setHandler(4, [](Frame &f) { f.unpack<uint8_t>(); }); // void: accepts every frame
+
+    reg.handle(std::move(Frame{1}.pack<uint8_t>(0)));
+    CHECK(rec.result == FrameRegistry::UNHANDLED);
+    reg.handle(std::move(Frame{2}.pack<uint8_t>(0)));
+    CHECK(rec.result == FrameRegistry::ACCEPTED);
+    checker.ok = false;
+    reg.handle(std::move(Frame{2}.pack<uint8_t>(0)));
+    CHECK(rec.result == FrameRegistry::REJECTED);
+    reg.handle(std::move(Frame{3}.pack<uint8_t>(20)));
+    CHECK(rec.result == FrameRegistry::REJECTED);
+    reg.handle(std::move(Frame{3}.pack<uint8_t>(5)));
+    CHECK(rec.result == FrameRegistry::ACCEPTED);
+    reg.handle(std::move(Frame{4}.pack<uint8_t>(99)));
+    CHECK(rec.result == FrameRegistry::ACCEPTED);
+    CHECK(rec.calls == 6);
+}

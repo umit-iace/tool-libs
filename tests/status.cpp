@@ -213,3 +213,67 @@ TEST_CASE("tool-libs: experiment: frames without a handler are not counted") {
     CHECK(std::string((char*)f.b.buf + 1, f.b.len - 1).find("no handler for frame id 60, dropped")
             != std::string::npos);
 }
+
+TEST_CASE("tool-libs: experiment: frames rejected by their handler are not counted") {
+    FrameRegistry reg;
+    Experiment e{&reg};
+    Queue<Frame> out{50}, logs{10};
+    e.enableStatus(out, 100);
+    e.enableLog(logs, Logger::bit(Logger::WARN));
+    params(reg);
+    // accepts only the value 0
+    reg.setHandler(30, [](Frame &f) { return f.unpack<uint8_t>() == 0; });
+
+    reg.handle(param(20, {1, 2, 3}));
+    reg.handle(param(30, {1})); // rejected
+    reg.handle(param(21, {}));
+    reg.handle(std::move(Frame{1}.pack<uint8_t>(0b110).pack<uint8_t>(6)));
+    auto s = unpack(last(out));
+    CHECK(s.syncCount == 2);
+    CHECK(s.syncCrc == 0x2af3ac7bu); // zlib.crc32(bytes([20, 3, 1, 2, 3, 21, 0]))
+
+    REQUIRE(logs.size() == 1);
+    auto f = logs.pop();
+    CHECK(f.b[0] == Logger::WARN);
+    CHECK(std::string((char*)f.b.buf + 1, f.b.len - 1).find("frame id 30 rejected by its handler")
+            != std::string::npos);
+
+    // an accepted value is counted
+    reg.handle(param(30, {0}));
+    reg.handle(std::move(Frame{1}.pack<uint8_t>(0b110).pack<uint8_t>(7)));
+    s = unpack(last(out));
+    CHECK(s.syncCount == 1);
+}
+
+TEST_CASE("tool-libs: experiment: fail stops the run and tells pyWisp the error code") {
+    FrameRegistry reg;
+    Experiment e{&reg};
+    Queue<Frame> out{50}, logs{10};
+    e.enableStatus(out, 100);
+    e.enableLog(logs, Logger::bit(Logger::ERROR));
+    step(1);
+    // while IDLE only the message is logged
+    e.fail(3, "motor fault\n");
+    REQUIRE(logs.size() == 1);
+    logs.pop();
+    while (!out.empty()) CHECK(out.pop().id != 1);
+
+    reg.handle(std::move(Frame{1}.pack<uint8_t>(0b01)));
+    step(1);
+    REQUIRE(e.state == e.RUN);
+    while (!out.empty()) out.pop();
+
+    e.fail(7, "NaN in the %s\n", "controller");
+    REQUIRE(logs.size() == 1);
+    auto l = logs.pop();
+    CHECK(l.b[0] == Logger::ERROR);
+    CHECK(std::string((char*)l.b.buf + 1, l.b.len - 1).find("NaN in the controller") != std::string::npos);
+    REQUIRE(!out.empty());
+    auto f = out.pop();
+    CHECK(f.id == 1);
+    REQUIRE(f.b.len == 2);
+    CHECK(f.b[0] == 0);
+    CHECK(f.b[1] == 7);
+    step(1);
+    CHECK(e.state == e.IDLE);
+}
