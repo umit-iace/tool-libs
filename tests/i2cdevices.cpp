@@ -3,6 +3,7 @@
 #include <dev/HMC5883L.h>
 #include <dev/QMC5883L.h>
 #include <dev/BMI160.h>
+#include <dev/BMP580.h>
 
 void Kernel::idle() { }
 Kernel k;
@@ -109,4 +110,40 @@ TEST_CASE("tool-libs: I2C request kinds from the option bits") {
         t.set(k);
         CHECK(t.type() == k);
     }
+}
+
+TEST_CASE("tool-libs: BMP580") {
+    Bus bus;
+    BMP580 b{bus};
+    REQUIRE(bus.got.size() == 3);
+    CHECK(bus.got[0].mem == BMP580::OSR_CONFIG);
+    CHECK(bus.got[1].mem == BMP580::ODR_CONFIG);
+    CHECK(bus.got[1].data[0] == 0xe1);         // normal mode, 5 Hz, deep standby off
+    CHECK(bus.got[2].mem == BMP580::CHIP_ID);
+    CHECK((bool)bus.got[2].opts.read);
+    CHECK_FALSE(b.ok());
+    CHECK(std::isnan(b.temperature()));
+
+    b.measure();                                // no chip id yet: configures again
+    CHECK(bus.got.size() == 6);
+    b.callback(I2C::Request{.dev = &b, .data = {0x50}, .opts = {.read = true, .mem = true}, .mem = 0x01});
+    CHECK(b.ok());
+    b.measure();
+    REQUIRE(bus.got.size() == 7);
+    CHECK(bus.got.back().mem == BMP580::TEMP_XLSB);
+    CHECK(bus.got.back().data.size == 6);
+
+    // 25.5 deg C = 0x198000, 101325 Pa * 64 = 0x62f340
+    b.callback(I2C::Request{.dev = &b, .data = {0x00, 0x80, 0x19, 0x40, 0xf3, 0x62},
+            .opts = {.read = true, .mem = true}, .mem = 0x1d});
+    CHECK(b.temperature() == doctest::Approx(25.5));
+    CHECK(b.pressure() == doctest::Approx(101325));
+    // negative temperature: -10 deg C = -0x0a0000
+    b.callback(I2C::Request{.dev = &b, .data = {0x00, 0x00, 0xf6, 0x40, 0xf3, 0x62},
+            .opts = {.read = true, .mem = true}, .mem = 0x1d});
+    CHECK(b.temperature() == doctest::Approx(-10));
+
+    bus.isfull = true;                          // full bus: nothing queued, no block
+    b.measure();
+    CHECK(bus.got.size() == 7);
 }

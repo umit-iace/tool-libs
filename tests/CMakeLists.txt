@@ -65,6 +65,8 @@ make_test(linuxhal tool-libs-linux)
 make_test(odrive)
 make_test(i2cdevices)
 target_include_directories(test-i2cdevices PRIVATE stub)
+make_test(hmi)
+target_include_directories(test-hmi PRIVATE stub)
 make_test(spidevices)
 target_include_directories(test-spidevices PRIVATE stub)
 # register bits are or-ed together, keep that free of enum arithmetic
