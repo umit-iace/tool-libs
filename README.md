@@ -88,8 +88,9 @@ Drivers for the following sensors are implemented:
  - MAX31865 - temperature measurement using temperature dependent resistors like
  the PT100
  - QMC5883L - multi-chip three-axis magnetic sensor
- - SSD1315 - 128x64 monochrome OLED (SSD1306 command set), see HMI
-Additionally supported devices include:
+ - SSD1315 - 128x64 monochrome OLED (SSD1306 command set), see [HMI](#hmi)
+
+Additionally supported devices:
  - ODrive - main implementation of communication between ODrive High performance
  motor control to / from  microcontroller
 
@@ -99,59 +100,7 @@ Small local user interface for configuring a rig without a PC: `dev/SSD1315.h`
 push-button rotary encoder (`input.h`) and a declarative menu (`menu.h`).
 `ui/` is hardware independent and tested on the host (`tests/hmi.cpp`).
 
-```cpp
-#include <dev/SSD1315.h>
-#include <ui/menu.h>
-#include <sys/encoder.h>
-
-I2C::HW i2c{{.i2c = I2C2, .sda = {GPIO_PIN_11, GPIOB, GPIO_AF4_I2C2, GPIO_PULLUP,
-        GPIO_SPEED_FREQ_VERY_HIGH, GPIO_MODE_AF_OD}, .scl = {...}, .baud = 400000}};
-SSD1315 oled{i2c};
-TIMER::Encoder enc{{.tim = TIM3,
-    .a = {GPIO_PIN_6, GPIOC, GPIO_AF2_TIM3, GPIO_PULLUP},
-    .b = {GPIO_PIN_7, GPIOC, GPIO_AF2_TIM3, GPIO_PULLUP}, .filter = 0xf}};
-DIO btn{GPIO_PIN_8, GPIOC, GPIO_MODE_INPUT, GPIO_PULLUP};
-UI::Knob knob;  // 4 counts per detent (ACZ11 20 ppr / 20 detents)
-
-int32_t setpoint = 100; float kp = 1.5; uint8_t mode; bool pump;
-const char *const modes[] = {"Aus", "Manuell", "Regelung"};
-float height() { return sensor.get(); }
-void drawWifi(UI::Canvas &c) { c.text(0, 14, "SSID labor"); c.text(0, 24, "10.0.0.2"); }
-
-const UI::Item params[] = {
-    UI::Int("Sollwert", setpoint, 0, 300, 5, "mm"),
-    UI::Float("Kp", kp, 0, 10, 0.1, 1, "", [] { ctrl.setKp(kp); }),
-    UI::Bool("Pumpe", pump),
-};
-const UI::Item root[] = {
-    UI::Enum("Modus", mode, modes),
-    UI::Value("Höhe", height, 1, "mm"),
-    UI::Sub("Parameter", params),
-    UI::Action("Nullen", [] { enc.zero(); }),
-    UI::Page("WLAN", drawWifi),
-};
-UI::Menu menu{"Ball-in-Tube", root};
-
-void hmi(uint32_t now, uint32_t) {
-    bool detent = HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_6) && HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_7);
-    knob.update(enc, !btn.get(), now, detent);
-    menu.input(knob, now);
-    static auto shown = UI::Menu::AWAKE;
-    if (menu.power() != shown) {
-        shown = menu.power();
-        oled.contrast(shown == UI::Menu::DIM ? 0x08 : 0x7f);
-        oled.on(shown != UI::Menu::SLEEP);
-    }
-    menu.render(oled);  // the display is the canvas
-    oled.flush(now);    // sends only changed pages, non-blocking
-}
-
-int main() {
-    menu.icons = [] { return uint8_t(wifiUp | (e.state == Experiment::RUN) << 2); }; // Icon::ALL bits
-    k.every(20, hmi);
-    k.run();
-}
-```
+Usage examples are in the docs of `UI::Menu`, `UI::Knob` and `SSD1315`.
 
 # STM
 An implementation for the Kernel backend that makes integration with
