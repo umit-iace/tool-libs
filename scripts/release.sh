@@ -21,6 +21,10 @@ if [ "$(version origin/master)" != "$v" ]; then
     back=$(git rev-parse --abbrev-ref HEAD)
     git switch --quiet -c "$branch" origin/master
     sed -i "s/^\([[:space:]]*VERSION \)[0-9.]*$/\1$v/" CMakeLists.txt
+    if git diff --quiet; then
+        git switch --quiet "$back" && git branch --quiet -D "$branch"
+        die "no project() VERSION line on origin/master to bump"
+    fi
     git commit --quiet -am "Bump version to $v"
     git push --quiet -u origin "$branch"
     git switch --quiet "$back"
