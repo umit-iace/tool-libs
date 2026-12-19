@@ -117,6 +117,29 @@ constexpr Item Page(const char *label, void (*draw)(Canvas &)) {
  * };
  * UI::Menu menu{"Ball-in-Tube", root};
  * \endcode
+ *
+ * Wiring it up with a Knob (see input.h) and an SSD1315, which is itself the Canvas:
+ * \code
+ * void hmi(uint32_t now, uint32_t) {
+ *     bool detent = HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_6) && HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_7);
+ *     knob.update(enc, !btn.get(), now, detent);
+ *     menu.input(knob, now);
+ *     static auto shown = UI::Menu::AWAKE;
+ *     if (menu.power() != shown) {
+ *         shown = menu.power();
+ *         oled.contrast(shown == UI::Menu::DIM ? 0x08 : 0x7f);
+ *         oled.on(shown != UI::Menu::SLEEP);
+ *     }
+ *     menu.render(oled);
+ *     oled.flush(now);    // sends only changed pages, non-blocking
+ * }
+ *
+ * int main() {
+ *     menu.icons = [] { return uint8_t(wifiUp | (e.state == Experiment::RUN) << 2); };
+ *     k.every(20, hmi);
+ *     k.run();
+ * }
+ * \endcode
  */
 class Menu {
 public:

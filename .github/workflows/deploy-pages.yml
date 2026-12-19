@@ -23,9 +23,12 @@ jobs:
         with:
           submodules: true
 
+      # docs/header.html is a doxygen 1.18 template; the apt package (1.9.x) leaves $mermaidjs etc. unreplaced
       - name: Install doxygen
         run: |
-          sudo apt install -y doxygen graphviz
+          sudo apt install -y graphviz
+          curl -sSL https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/doxygen-1.18.0/bin" >> "$GITHUB_PATH"
 
       - name: Build HTML File
         run: |
